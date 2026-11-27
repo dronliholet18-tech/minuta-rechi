@@ -15,6 +15,7 @@
   var liveEl = $('live');
   var reportEl = $('report');
   var btnTalk = $('btnTalk');
+  var dlog = (window.Diag && window.Diag.log) ? window.Diag.log : function () {};
 
   var durationSec = 60;
   var timeLeft = 60;
@@ -25,6 +26,8 @@
   var lastFinalTs = 0;
   var startTs = 0;
   var queues = {};
+  var restarts = [];
+  var lastError = '';
 
   // ---------- Вспомогательное ----------
 
@@ -183,6 +186,7 @@
         var gap = lastFinalTs ? (now - lastFinalTs) / 1000 : 0;
         lastFinalTs = now;
         chunks.push({ text: transcript, gapBefore: gap });
+        dlog('фраза: ' + transcript.slice(0, 60));
       } else {
         interim += transcript;
       }
@@ -192,6 +196,8 @@
 
   function onError(event) {
     var err = event.error;
+    lastError = err;
+    dlog('ошибка распознавания: ' + err + (event.message ? ' — ' + event.message : ''), 'err');
     if (err === 'no-speech' || err === 'aborted') return;
     if (err === 'not-allowed' || err === 'service-not-allowed') {
       setStatus('Нет доступа к микрофону. Разрешите его в настройках браузера — или вставьте текст вручную.', true);
@@ -211,6 +217,7 @@
   function startTalk() {
     if (!SR) {
       setStatus('Браузер не поддерживает распознавание речи. Откройте в Chrome, Edge или Safari — либо вставьте текст вручную.', true);
+      dlog('старт невозможен: API распознавания отсутствует', 'err');
       return;
     }
     chunks = [];
@@ -218,10 +225,13 @@
     startTs = performance.now();
     timeLeft = durationSec;
     recording = true;
+    restarts = [];
+    lastError = '';
     btnTalk.textContent = 'Стоп';
     btnTalk.classList.add('rec');
     setStatus('Говорите. Текст распознаётся по ходу речи.');
     liveEl.innerHTML = '<span class="placeholder">Слушаю…</span>';
+    dlog('старт записи, ' + durationSec + ' с');
 
     try {
       rec = new SR();
@@ -231,9 +241,40 @@
       rec.maxAlternatives = 1;
       rec.onresult = onResult;
       rec.onerror = onError;
+      rec.onstart = function () { dlog('движок запущен (onstart)', 'ok'); };
+      rec.onaudiostart = function () { dlog('захват звука пошёл (onaudiostart)', 'ok'); };
+      rec.onspeechstart = function () { dlog('обнаружена речь (onspeechstart)'); };
+      rec.onspeechend = function () { dlog('речь закончилась (onspeechend)'); };
+      rec.onnomatch = function () { dlog('звук есть, но слов не распознано (nomatch)', 'err'); };
       rec.onend = function () {
-        if (recording) {
-          try { rec.start(); } catch (e) { /* перезапуск после паузы */ }
+        dlog('сеанс завершён (onend)');
+        if (!recording) return;
+
+        var now = Date.now();
+        restarts.push(now);
+        restarts = restarts.filter(function (t) { return now - t < 8000; });
+        if (restarts.length > 4) {
+          recording = false;
+          stopTimer();
+          btnTalk.textContent = '🎤 Говорить';
+          btnTalk.classList.remove('rec');
+          setStatus('Сервис распознавания не отвечает' + (lastError ? ' (' + lastError + ')' : '') +
+            '. Похоже, браузер не может достучаться до своего сервера распознавания. ' +
+            'Помогает VPN или другой браузер. Подробности — в блоке «Диагностика».', true);
+          dlog('цикл перезапусков остановлен: сервис недоступен', 'err');
+          return;
+        }
+
+        try {
+          rec.start();
+          dlog('перезапуск распознавания');
+        } catch (e) {
+          recording = false;
+          stopTimer();
+          btnTalk.textContent = '🎤 Говорить';
+          btnTalk.classList.remove('rec');
+          setStatus('Распознавание прервалось и не перезапускается: ' + e.message, true);
+          dlog('перезапуск не удался: ' + e.message, 'err');
         }
       };
       rec.start();
@@ -249,6 +290,7 @@
   function stopTalk() {
     if (!recording) return;
     recording = false;
+    dlog('остановка записи');
     stopTimer();
     var elapsed = startTs ? (performance.now() - startTs) / 1000 : 0;
     btnTalk.textContent = '🎤 Говорить';

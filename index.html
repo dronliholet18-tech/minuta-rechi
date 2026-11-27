@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Минута речи — тренажёр с анализом</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="diag.css">
 </head>
 <body>
 <main class="app">
@@ -69,7 +70,26 @@
     </details>
   </section>
 
+  <section class="card">
+    <details id="diagBox">
+      <summary>Диагностика распознавания</summary>
+      <p class="note">Если текст не распознаётся: нажмите «Проверить микрофон», затем «Говорить» и посмотрите журнал.</p>
+      <div id="diagEnv" class="dtable"></div>
+      <div class="actions" style="margin:14px 0">
+        <button id="btnMicTest" class="ghost">Проверить микрофон</button>
+        <button id="btnDiagClear" class="ghost">Очистить журнал</button>
+      </div>
+      <div class="micbar"><div id="micLevel"></div></div>
+      <div id="diagLog" class="dlog"><div class="dline d-muted">журнал событий…</div></div>
+      <p class="note">
+        <code>error: network</code> или <code>service-not-allowed</code> в журнале означают, что браузер
+        не может достучаться до своего сервера распознавания. Сайт тут ни при чём.
+      </p>
+    </details>
+  </section>
+
   <footer class="foot">
+    <span class="ver">версия 2 · диагностика</span><br>
     Работает на встроенном распознавании речи браузера. Нужен Chrome, Edge или Safari и доступ в интернет.
   </footer>
 
@@ -77,6 +97,7 @@
 
 <script src="topics.js"></script>
 <script src="analyze.js"></script>
+<script src="diag.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
