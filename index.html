@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Минута речи — тренажёр с анализом</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+
+  <header class="head">
+    <h1>Минута речи</h1>
+    <p class="sub">Говорите минуту на случайную тему — приложение разберёт речь и покажет отчёт.</p>
+  </header>
+
+  <section class="card">
+    <div class="row">
+      <label class="field">
+        <span>Направление</span>
+        <select id="direction"></select>
+      </label>
+      <label class="field narrow">
+        <span>Время</span>
+        <select id="duration">
+          <option value="60" selected>1 мин</option>
+          <option value="90">1,5 мин</option>
+          <option value="120">2 мин</option>
+          <option value="180">3 мин</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="topic-box">
+      <div class="topic-dir" id="topicDir">Тема</div>
+      <div class="topic" id="topic">Выберите направление и нажмите «Новая тема»</div>
+    </div>
+
+    <div class="timer" id="timer">1:00</div>
+    <div class="bar"><div id="progress"></div></div>
+
+    <div class="actions">
+      <button id="btnTopic" class="ghost">Новая тема</button>
+      <button id="btnTalk" class="primary">🎤 Говорить</button>
+      <button id="btnReset" class="ghost">Сброс</button>
+    </div>
+
+    <p class="note" id="status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Ваша речь</h2>
+    <div class="live" id="live"><span class="placeholder">Здесь появится распознанный текст.</span></div>
+    <p class="legend">
+      <span class="lg mk-filler"></span> слово-паразит
+      <span class="lg mk-soft"></span> спорное
+      <span class="lg mk-taut"></span> повтор
+    </p>
+  </section>
+
+  <section class="card report" id="report" hidden></section>
+
+  <section class="card">
+    <details>
+      <summary>Вставить текст вручную</summary>
+      <p class="note">Пригодится, если микрофон недоступен. Разбор тот же, но темп речи не измеряется.</p>
+      <textarea id="manualText" rows="7" placeholder="Вставьте текст своей речи…"></textarea>
+      <button id="btnManual" class="primary">Проанализировать</button>
+    </details>
+  </section>
+
+  <footer class="foot">
+    Работает на встроенном распознавании речи браузера. Нужен Chrome, Edge или Safari и доступ в интернет.
+  </footer>
+
+</main>
+
+<script src="topics.js"></script>
+<script src="analyze.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
