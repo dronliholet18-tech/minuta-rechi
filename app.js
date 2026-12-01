@@ -438,8 +438,10 @@
       });
       if (audio.available) {
         result = SpeechAnalyzer.attachAudio(result, audio);
-        dlog('замер звука: заполнителей ' + audio.burstCount + ', пауз ' +
-             audio.pauseCount + ', голос ' + Math.round(audio.talkRatio * 100) + '% времени');
+        dlog('звук: заполнителей ' + audio.fillerCount + ' (' +
+             (audio.fillers || []).map(function (f) { return f.kind + ' ' + f.dur + 'с'; }).join(', ') +
+             '), пауз ' + audio.pauseCount + ', голос ' +
+             Math.round(audio.talkRatio * 100) + '% времени, порог ' + audio.threshold);
       } else {
         dlog('замер звука не удался: ' + audio.reason, 'err');
       }
@@ -482,14 +484,26 @@
   function audioSection(res) {
     var a = res.audio;
     if (!a) return '';
+    var fillers = (a.fillerCount != null ? a.fillerCount : a.burstCount) || 0;
+    var list = a.fillers || a.bursts || [];
+    var mmN = list.filter(function (f) { return f.kind === 'ммм'; }).length;
+    var eeN = fillers - mmN;
+
+    var where = list.length
+      ? '<p class="note">Когда звучало: ' + list.map(function (f) {
+          return 'на ' + fmtTime(f.start) + ' — «' + f.kind + '», ' + f.dur + ' с';
+        }).join('; ') + '.</p>'
+      : '';
+
     return '<h3>Плавность по звуку <small>то, чего нет в тексте</small></h3>' +
       '<div class="audiogrid">' +
-        tile(a.burstCount, 'заполнителей: «эээ», «ммм»') +
+        tile(fillers, 'заполнителей: «эээ» ×' + eeN + ', «ммм» ×' + mmN) +
         tile(a.pauseCount, 'пауз дольше 1,5 с') +
         tile(a.longestPauseSec + ' с', 'самая долгая пауза') +
         tile(Math.round(a.talkRatio * 100) + '%', 'времени звучал голос') +
-      '</div>' +
-      '<p class="note">Заполнители считаются по громкости: это короткие вокализации между паузами. ' +
+      '</div>' + where +
+      '<p class="note">Заполнитель — это протяжный ровный гласный длиннее 0,3 с: спектр и громкость ' +
+      'в нём не двигаются, а обычная речь пульсирует примерно четыре раза в секунду. ' +
       'Распознавание речи такие звуки обычно выбрасывает, поэтому в расшифровке их не видно. ' +
       'Учтено ' + a.unrecognizedSec + ' с речи, не превратившейся в слова.</p>';
   }

@@ -364,14 +364,23 @@
   function attachAudio(result, audio) {
     if (!result || result.empty || !audio || !audio.available) return result;
 
+    var fillers = (audio.fillerCount != null) ? audio.fillerCount : (audio.burstCount || 0);
+    var list = audio.fillers || audio.bursts || [];
+    var mm = list.filter(function (f) { return f.kind === 'ммм'; }).length;
+    var ee = fillers - mm;
+    var breakdown = [];
+    if (ee > 0) breakdown.push('«эээ» ×' + ee);
+    if (mm > 0) breakdown.push('«ммм» ×' + mm);
+
     var pausesPenalty = Math.min(8, Math.max(0, audio.pauseCount - 1) * 2);
-    var burstsPenalty = Math.min(8, audio.burstCount * 1.5);
+    var burstsPenalty = Math.min(8, fillers * 1.5);
     var smooth = Math.max(0, Math.round(20 - pausesPenalty - burstsPenalty));
 
     var parts = result.parts.filter(function (p) { return p.key !== 'smooth'; });
     parts.push({
       key: 'smooth', label: 'Плавность', got: smooth, max: 20,
-      hint: audio.burstCount + ' ' + plural(audio.burstCount, 'заполнитель', 'заполнителя', 'заполнителей') +
+      hint: fillers + ' ' + plural(fillers, 'заполнитель', 'заполнителя', 'заполнителей') +
+            (breakdown.length ? ' (' + breakdown.join(', ') + ')' : '') +
             ', ' + audio.pauseCount + ' ' + plural(audio.pauseCount, 'пауза', 'паузы', 'пауз')
     });
 
@@ -384,11 +393,12 @@
     result.audio = audio;
 
     var tips = [];
-    if (audio.burstCount > 0) {
-      tips.push('По звуку слышно ' + audio.burstCount + ' ' +
-        plural(audio.burstCount, 'вокализация', 'вокализации', 'вокализаций') +
-        ' вроде «эээ» и «ммм» в тишине. Распознавание речи их не записывает, но слушатель замечает. ' +
-        'Лучше просто помолчать секунду.');
+    if (fillers > 0) {
+      var ex = fillers === 1
+        ? ' По звуку слышно одно протяжное «' + ((audio.fillers || [])[0] || { kind: 'эээ' }).kind + '» — это и есть заполнитель.'
+        : ' По звуку слышно ' + fillers + ' ' + plural(fillers, 'протяжный звук', 'протяжных звука', 'протяжных звуков') + ' на месте паузы: ' + breakdown.join(', ') + '.';
+      tips.push('Заполнители слышны, даже когда распознавание речи их не записывает.' + ex +
+        ' Держите пустую секунду вместо звука — слушателю это читается как уверенность.');
     }
     if (audio.pauseCount >= 2) {
       tips.push('Пауз дольше 1,5 с: ' + audio.pauseCount + ', самая долгая — ' +
@@ -398,7 +408,7 @@
       tips.push('Голос звучал меньше половины времени: ' +
         Math.round(audio.talkRatio * 100) + '%. Остальное ушло в тишину — говорите плотнее.');
     }
-    if (audio.burstCount === 0 && audio.pauseCount <= 1) {
+    if (fillers === 0 && audio.pauseCount <= 1) {
       tips.push('Плавность в порядке: почти без заполнителей и зависаний.');
     }
 
