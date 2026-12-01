@@ -55,6 +55,18 @@
     'ю', 'ы', 'и', 'й', 'ь'
   ].sort(function (a, b) { return b.length - a.length; });
 
+  // Растянутые междометия: «ааа», «эээ», «ммм», «а-а-а».
+  // Движок распознавания их чаще всего выбрасывает, но если они дошли
+  // до текста — считаем наравне с прочими паразитами.
+  var STRETCH_CHARS = 'аэмоуыеин';
+  var STRETCH_SAME = new RegExp('^([' + STRETCH_CHARS + '])\\1{2,}$');
+  var STRETCH_DASH = new RegExp('^([' + STRETCH_CHARS + '])(-\\1)+$');
+
+  function isStretched(token) {
+    if (!token) return false;
+    return STRETCH_SAME.test(token) || STRETCH_DASH.test(token);
+  }
+
   // ---------- Утилиты ----------
 
   function sortPhrases(list) {
@@ -165,6 +177,15 @@
     var softHits = findPhrases(tokens, SOFT_SORTED);
     markIndices(hardHits, marks.hard);
     markIndices(softHits, marks.soft);
+
+    var stretchHits = [];
+    tokens.forEach(function (tk, idx) {
+      if (marks.hard.has(idx)) return;
+      if (!isStretched(tk)) return;
+      stretchHits.push({ index: idx, length: 1, phrase: tk });
+    });
+    stretchHits.forEach(function (h) { marks.hard.add(h.index); });
+    hardHits = hardHits.concat(stretchHits);
 
     var hardCount = hardHits.reduce(function (s, h) { return s + h.length; }, 0);
     var softCount = softHits.reduce(function (s, h) { return s + h.length; }, 0);
@@ -331,5 +352,62 @@
     };
   }
 
-  return { analyze: analyze, tokenize: tokenize, stem: stem, splitSentences: splitSentences };
+  function plural(n, one, few, many) {
+    var n10 = n % 10, n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return one;
+    if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return few;
+    return many;
+  }
+
+  // Добавляет к результату разбора метрики, полученные по звуку.
+  // Вызывается только когда запись шла через микрофон.
+  function attachAudio(result, audio) {
+    if (!result || result.empty || !audio || !audio.available) return result;
+
+    var pausesPenalty = Math.min(8, Math.max(0, audio.pauseCount - 1) * 2);
+    var burstsPenalty = Math.min(8, audio.burstCount * 1.5);
+    var smooth = Math.max(0, Math.round(20 - pausesPenalty - burstsPenalty));
+
+    var parts = result.parts.filter(function (p) { return p.key !== 'smooth'; });
+    parts.push({
+      key: 'smooth', label: 'Плавность', got: smooth, max: 20,
+      hint: audio.burstCount + ' ' + plural(audio.burstCount, 'заполнитель', 'заполнителя', 'заполнителей') +
+            ', ' + audio.pauseCount + ' ' + plural(audio.pauseCount, 'пауза', 'паузы', 'пауз')
+    });
+
+    var avail = parts.filter(function (p) { return p.got !== null; });
+    var got = avail.reduce(function (sum, p) { return sum + p.got; }, 0);
+    var max = avail.reduce(function (sum, p) { return sum + p.max; }, 0);
+
+    result.parts = parts;
+    result.score = max ? Math.round(got / max * 100) : null;
+    result.audio = audio;
+
+    var tips = [];
+    if (audio.burstCount > 0) {
+      tips.push('По звуку слышно ' + audio.burstCount + ' ' +
+        plural(audio.burstCount, 'вокализация', 'вокализации', 'вокализаций') +
+        ' вроде «эээ» и «ммм» в тишине. Распознавание речи их не записывает, но слушатель замечает. ' +
+        'Лучше просто помолчать секунду.');
+    }
+    if (audio.pauseCount >= 2) {
+      tips.push('Пауз дольше 1,5 с: ' + audio.pauseCount + ', самая долгая — ' +
+        audio.longestPauseSec + ' с. Похоже на потерю мысли. Держите в голове заготовленный переход к следующей части.');
+    }
+    if (audio.talkRatio < 0.5) {
+      tips.push('Голос звучал меньше половины времени: ' +
+        Math.round(audio.talkRatio * 100) + '%. Остальное ушло в тишину — говорите плотнее.');
+    }
+    if (audio.burstCount === 0 && audio.pauseCount <= 1) {
+      tips.push('Плавность в порядке: почти без заполнителей и зависаний.');
+    }
+
+    result.tips = tips.concat(result.tips);
+    return result;
+  }
+
+  return {
+    analyze: analyze, attachAudio: attachAudio, isStretched: isStretched,
+    tokenize: tokenize, stem: stem, splitSentences: splitSentences
+  };
 }));

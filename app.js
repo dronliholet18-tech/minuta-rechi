@@ -32,6 +32,7 @@
   var busyRetries = 0;
   var lastError = '';
   var speechDetected = false;
+  var meter = null;
 
   // ---------- Вспомогательное ----------
 
@@ -345,6 +346,19 @@
     liveEl.innerHTML = '<span class="placeholder">Слушаю…</span>';
     dlog('старт записи, ' + durationSec + ' с');
 
+    stopMeter();
+    var useMeter = $('audioMetrics') ? $('audioMetrics').checked : false;
+    if (useMeter && window.AudioKit) {
+      meter = new AudioKit.Meter();
+      meter.start().then(function (okStarted) {
+        dlog(okStarted ? 'замер громкости запущен (паузы и заполнители)'
+                       : 'замер громкости недоступен: ' + (meter ? meter.error : ''),
+             okStarted ? 'ok' : 'err');
+      });
+    } else if (useMeter) {
+      dlog('модуль замера звука не загружен', 'err');
+    }
+
     try {
       releaseRec();
       rec = createRecognition();
@@ -372,6 +386,13 @@
     }
   }
 
+  function stopMeter() {
+    if (!meter) return [];
+    var frames = meter.stop();
+    meter = null;
+    return frames || [];
+  }
+
   function stopTalk() {
     if (!recording) return;
     recording = false;
@@ -383,11 +404,12 @@
     btnTalk.textContent = '🎤 Говорить';
     btnTalk.classList.remove('rec');
     try { if (rec) rec.stop(); } catch (e) { /* уже остановлено */ }
+    var frames = stopMeter();
     setStatus('Разбираю речь…');
-    setTimeout(function () { releaseRec(); finish(elapsed); }, 700);
+    setTimeout(function () { releaseRec(); finish(elapsed, frames); }, 700);
   }
 
-  function finish(elapsed) {
+  function finish(elapsed, frames) {
     var text = buildText();
     if (!text) {
       reportEl.hidden = false;
@@ -408,6 +430,21 @@
       return;
     }
     var result = SpeechAnalyzer.analyze(text, { durationSec: elapsed });
+
+    if (frames && frames.length && window.AudioKit) {
+      var audio = AudioKit.summarize(frames, {
+        wordCount: result.totalWords,
+        durationSec: elapsed
+      });
+      if (audio.available) {
+        result = SpeechAnalyzer.attachAudio(result, audio);
+        dlog('замер звука: заполнителей ' + audio.burstCount + ', пауз ' +
+             audio.pauseCount + ', голос ' + Math.round(audio.talkRatio * 100) + '% времени');
+      } else {
+        dlog('замер звука не удался: ' + audio.reason, 'err');
+      }
+    }
+
     setStatus('Готово. Длительность: ' + fmtTime(elapsed) + '.');
     showReport(result, text);
   }
@@ -436,6 +473,25 @@
       '<span class="ico">' + (ok ? '✓' : '✕') + '</span>' +
       '<span>' + label + '</span>' +
       '<span class="sm">' + shown + '</span></div>';
+  }
+
+  function tile(value, label) {
+    return '<div class="tile"><b>' + value + '</b><span>' + label + '</span></div>';
+  }
+
+  function audioSection(res) {
+    var a = res.audio;
+    if (!a) return '';
+    return '<h3>Плавность по звуку <small>то, чего нет в тексте</small></h3>' +
+      '<div class="audiogrid">' +
+        tile(a.burstCount, 'заполнителей: «эээ», «ммм»') +
+        tile(a.pauseCount, 'пауз дольше 1,5 с') +
+        tile(a.longestPauseSec + ' с', 'самая долгая пауза') +
+        tile(Math.round(a.talkRatio * 100) + '%', 'времени звучал голос') +
+      '</div>' +
+      '<p class="note">Заполнители считаются по громкости: это короткие вокализации между паузами. ' +
+      'Распознавание речи такие звуки обычно выбрасывает, поэтому в расшифровке их не видно. ' +
+      'Учтено ' + a.unrecognizedSec + ' с речи, не превратившейся в слова.</p>';
   }
 
   function showReport(res, text) {
@@ -511,6 +567,7 @@
         structRow(res.structure.transitions.length > 0, 'Связки и переходы', res.structure.transitions) +
         structRow(res.structure.conclusion.length > 0, 'Вывод', res.structure.conclusion) +
       '</div>' +
+      audioSection(res) +
       '<h3>Что улучшить</h3>' +
       '<ul class="tip-list">' + tipsHTML + '</ul>' +
       '<h3>Расшифровка</h3>' +
@@ -530,6 +587,7 @@
       btnTalk.textContent = '🎤 Говорить';
       btnTalk.classList.remove('rec');
     }
+    stopMeter();
     chunks = [];
     lastFinalTs = 0;
     startTs = 0;

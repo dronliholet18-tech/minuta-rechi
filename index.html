@@ -46,6 +46,11 @@
       <button id="btnReset" class="ghost">Сброс</button>
     </div>
 
+    <label class="toggle">
+      <input type="checkbox" id="audioMetrics" checked>
+      <span>Ловить «эээ», «ммм» и зависания по звуку</span>
+    </label>
+
     <p class="note" id="status"></p>
   </section>
 
@@ -89,7 +94,7 @@
   </section>
 
   <footer class="foot">
-    <span class="ver">версия 3 · понятные ошибки</span><br>
+    <span class="ver">версия 5 · заполнители по звуку</span><br>
     Работает на встроенном распознавании речи браузера. Нужен Chrome, Edge или Safari и доступ в интернет.
   </footer>
 
@@ -97,6 +102,7 @@
 
 <script src="topics.js"></script>
 <script src="analyze.js"></script>
+<script src="audio.js"></script>
 <script src="diag.js"></script>
 <script src="app.js"></script>
 </body>
